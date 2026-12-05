@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colour contrast checker</title>
+<style>
+:root{--bg:#fff;--surface:#f4f5f7;--text:#14161a;--muted:#4f535b;--line:#d3d6dc;--accent:#2a3cff;--on-accent:#fff;
+--pass-bg:#e3f4e6;--pass-tx:#0b5a1f;--fail-bg:#fbe4e4;--fail-tx:#8a1010;--warn-bg:#fdf0d0;--warn-tx:#6b4500;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--surface:#181b21;--text:#eceef2;--muted:#aab0ba;--line:#333843;--accent:#9fb0ff;--on-accent:#0f1115;
+--pass-bg:#12331b;--pass-tx:#8fe0a5;--fail-bg:#3d1616;--fail-tx:#ffaaaa;--warn-bg:#3d2e08;--warn-tx:#ffd98a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:40px 20px 64px}
+h1{font-size:clamp(2rem,6vw,3rem);line-height:1.05;letter-spacing:-.03em;margin:0 0 10px}
+h2{font-size:1.3rem;letter-spacing:-.01em;margin:44px 0 6px}
+.lede,.note{color:var(--muted);margin:0 0 18px;max-width:62ch}
+.controls{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:end;margin-top:26px}
+.field label{display:block;font-weight:600;margin-bottom:6px}
+.pair{display:flex;gap:8px}
+input[type=color]{width:54px;height:48px;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer}
+input[type=text]{flex:1;min-width:0;height:48px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);font:1rem ui-monospace,Menlo,Consolas,monospace}
+button{height:48px;padding:0 18px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:700;cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#hex-error{min-height:1.5em;margin:8px 0 0;color:var(--fail-tx)}
+.preview{margin-top:8px;padding:34px 28px;border-radius:8px;border:1px solid var(--line)}
+.preview .big{font-size:2.2rem;font-weight:800;line-height:1.1;letter-spacing:-.02em;margin:0 0 12px}
+.preview .small{margin:0;max-width:56ch}
+.result{display:flex;gap:6px 28px;align-items:baseline;flex-wrap:wrap;margin-top:22px}
+.ratio{font-size:clamp(3rem,11vw,4.6rem);font-weight:800;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
+.verdict{margin:0;flex:1 1 280px;max-width:52ch}
+.verdict b{display:block;font-size:1.2rem}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-weight:600;color:var(--muted);font-size:.9rem}
+td small{display:block;color:var(--muted)}
+td:last-child,th:last-child{text-align:right}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.9rem;font-weight:700;white-space:nowrap}
+.pass{background:var(--pass-bg);color:var(--pass-tx)}.fail{background:var(--fail-bg);color:var(--fail-tx)}.warn{background:var(--warn-bg);color:var(--warn-tx)}
+.sims{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:18px 14px;margin-top:16px}
+.swatch{padding:22px 10px;border-radius:8px;border:1px solid var(--line);font-weight:800;font-size:1.3rem;text-align:center;margin-bottom:10px}
+.sims b{display:block}
+.sims small{display:block;color:var(--muted);min-height:3em}
+.sims .row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px;font-variant-numeric:tabular-nums;font-weight:700}
+#sim-summary{margin:22px 0 0;padding:14px 16px;background:var(--surface);border-left:4px solid var(--accent);border-radius:0 8px 8px 0;max-width:70ch}
+footer{margin-top:48px;color:var(--muted);font-size:.92rem;max-width:68ch}
+@media (max-width:560px){.controls{grid-template-columns:1fr}.preview{padding:24px 18px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Colour contrast checker</h1>
+<p class="lede">Pick a text colour and a background colour. You’ll see how readable they are together, including for people with colour-vision differences.</p>
+
+<section class="controls" aria-label="Choose colours">
+  <div class="field">
+    <label for="fg-hex">Text colour</label>
+    <div class="pair"><input type="color" id="fg-pick" aria-label="Pick text colour"><input type="text" id="fg-hex" maxlength="7" spellcheck="false" autocomplete="off"></div>
+  </div>
+  <button id="swap" type="button">Swap colours</button>
+  <div class="field">
+    <label for="bg-hex">Background colour</label>
+    <div class="pair"><input type="color" id="bg-pick" aria-label="Pick background colour"><input type="text" id="bg-hex" maxlength="7" spellcheck="false" autocomplete="off"></div>
+  </div>
+</section>
+<p id="hex-error" role="alert"></p>
+
+<section class="preview" id="preview" aria-label="Preview of your colours">
+  <p class="big">Large heading sample</p>
+  <p class="small">This is normal body text. The quick brown fox jumps over the lazy dog, so you can judge how comfortable it is to read.</p>
+</section>
+
+<section class="result" aria-live="polite">
+  <div class="ratio" id="ratio">–</div>
+  <p class="verdict"><b id="verdict-title"></b><span id="verdict-text"></span></p>
+</section>
+
+<h2>Accessibility standard (WCAG)</h2>
+<p class="note">These are the contrast levels that websites are commonly asked to meet. AA is the usual target. AAA is the strictest.</p>
+<table>
+  <thead><tr><th scope="col">Text size</th><th scope="col">Needs</th><th scope="col">Result</th></tr></thead>
+  <tbody id="checks"></tbody>
+</table>
+
+<h2>How it looks with colour-vision differences</h2>
+<p class="note">Each tile shows your colours as someone with that type of colour vision would roughly see them, and whether normal text would still be comfortable to read.</p>
+<div class="sims" id="sims"></div>
+<p id="sim-summary"></p>
+
+<footer>
+  <p>Contrast is calculated with the WCAG 2.x formula. The colour-vision previews are approximations (Machado et al., 2009, for complete loss of red, green or blue sensitivity), and real experiences vary. A bigger difference in lightness helps everyone, and it’s best not to use colour as the only way to show meaning. Use this tool alongside testing with real people.</p>
+</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const state = { fg: '#1d3557', bg: '#f1faee' };
+
+const normHex = s => {
+  s = s.trim().replace(/^#/, '');
+  if (!/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s)) return null;
+  if (s.length === 3) s = s.split('').map(c => c + c).join('');
+  return '#' + s.toLowerCase();
+};
+const hexToRgb = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const toHex = a => '#' + a.map(v => v.toString(16).padStart(2, '0')).join('');
+const toLin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+const toSrgb = c => { c = Math.max(0, Math.min(1, c)); return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); };
+const lum = a => 0.2126 * toLin(a[0]) + 0.7152 * toLin(a[1]) + 0.0722 * toLin(a[2]);
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+// Rounded down so the number shown never overstates the real contrast
+const fmt = r => (Math.floor(r * 100 + 1e-9) / 100).toFixed(2) + ' : 1';
+
+const SIMS = [
+  { id: 'normal', name: 'Normal vision', note: 'How most people see it.', m: null },
+  { id: 'prot', name: 'Protanopia', note: 'Red and green are hard to tell apart. Reds look darker.',
+    m: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]] },
+  { id: 'deut', name: 'Deuteranopia', note: 'Red and green are hard to tell apart.',
+    m: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]] },
+  { id: 'trit', name: 'Tritanopia', note: 'Blue and yellow are hard to tell apart.',
+    m: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]] },
+  { id: 'achr', name: 'Achromatopsia', note: 'No colour at all, only light and dark.', m: 'grey' }
+];
+const simulate = (rgb, m) => {
+  if (!m) return rgb;
+  const l = rgb.map(toLin);
+  if (m === 'grey') { const v = toSrgb(0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]); return [v, v, v]; }
+  return m.map(r => toSrgb(r[0] * l[0] + r[1] * l[1] + r[2] * l[2]));
+};
+
+const CHECKS = [
+  { size: 'Normal text', hint: 'Under 24px, or under 19px bold', level: 'AA', min: 4.5 },
+  { size: 'Large text', hint: '24px or bigger, or 19px bold or bigger', level: 'AA', min: 3 },
+  { size: 'Normal text', hint: 'Under 24px, or under 19px bold', level: 'AAA', min: 7 },
+  { size: 'Large text', hint: '24px or bigger, or 19px bold or bigger', level: 'AAA', min: 4.5 }
+];
+const pill = ok => `<span class="pill ${ok ? 'pass' : 'fail'}">${ok ? '✓ Pass' : '✕ Fail'}</span>`;
+
+function verdict(r) {
+  if (r >= 7) return ['Excellent', 'Very easy to read, even at small sizes. This meets the strictest standard (AAA).'];
+  if (r >= 4.5) return ['Good', 'Comfortable to read as normal text. This meets the standard most websites aim for (AA).'];
+  if (r >= 3) return ['Weak', 'Fine for large headings only. Body text will be hard to read for many people.'];
+  return ['Poor', 'Hard to read at any size. Try making one colour much lighter and the other much darker.'];
+}
+
+function update() {
+  const fg = hexToRgb(state.fg), bg = hexToRgb(state.bg), r = ratio(fg, bg);
+  const pv = $('preview');
+  pv.style.background = state.bg;
+  pv.style.color = state.fg;
+  $('ratio').textContent = fmt(r);
+  const v = verdict(r);
+  $('verdict-title').textContent = v[0];
+  $('verdict-text').textContent = v[1];
+  $('checks').innerHTML = CHECKS.map(c =>
+    `<tr><td>${c.size} (${c.level})<small>${c.hint}</small></td><td>${c.min} : 1</td><td>${pill(r >= c.min)}</td></tr>`).join('');
+
+  const out = SIMS.map(s => {
+    const f = simulate(fg, s.m), b = simulate(bg, s.m), sr = ratio(f, b);
+    const st = sr >= 4.5 ? ['pass', '✓ Readable'] : sr >= 3 ? ['warn', '! Large text only'] : ['fail', '✕ Hard to read'];
+    return { s, f, b, sr, st };
+  });
+  $('sims').innerHTML = out.map(o =>
+    `<div><div class="swatch" style="background:${toHex(o.b)};color:${toHex(o.f)}">Aa Sample</div>
+    <b>${o.s.name}</b><small>${o.s.note}</small>
+    <div class="row"><span>${fmt(o.sr)}</span><span class="pill ${o.st[0]}">${o.st[1]}</span></div></div>`).join('');
+  const bad = out.filter(o => o.s.id !== 'normal' && o.sr < 4.5).map(o => o.s.name);
+  $('sim-summary').textContent = out[0].sr < 4.5
+    ? 'This pair already falls short for normal vision, so improve that first.'
+    : bad.length
+      ? 'Heads up: contrast drops below the comfortable level (4.5 : 1) for ' + bad.join(', ') + '. Try making one colour clearly lighter and the other clearly darker.'
+      : 'Good news: this pair stays comfortable to read under all four colour-vision simulations.';
+}
+
+function setColour(k, hex) {
+  state[k] = hex;
+  $(k + '-pick').value = hex;
+  $(k + '-hex').value = hex;
+  update();
+}
+
+['fg', 'bg'].forEach(k => {
+  $(k + '-pick').addEventListener('input', e => { $('hex-error').textContent = ''; setColour(k, e.target.value); });
+  $(k + '-hex').addEventListener('input', e => {
+    const h = normHex(e.target.value);
+    if (h) { $('hex-error').textContent = ''; state[k] = h; $(k + '-pick').value = h; update(); }
+  });
+  $(k + '-hex').addEventListener('change', e => {
+    if (!normHex(e.target.value)) $('hex-error').textContent = 'That isn’t a valid hex colour. Try something like #1d3557.';
+    e.target.value = state[k];
+  });
+});
+$('swap').addEventListener('click', () => { const f = state.fg; setColour('fg', state.bg); setColour('bg', f); });
+
+setColour('fg', state.fg);
+setColour('bg', state.bg);
+</script>
+</body>
+</html>
